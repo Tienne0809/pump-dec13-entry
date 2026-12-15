@@ -1,4 +1,4 @@
-# Pump.fun 6h Free Paper Replay — Selective Momentum Pyramid
+# Pump.fun 6h Free Paper Replay — Dispersed Conviction Ladder
 
 [![make.fun](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
 [![rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/rank.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
@@ -12,29 +12,47 @@ A deterministic paper-trading bot for the pump.fun replay harness
 PnL in lamports). The grader runs `node main.ts`; the bot speaks the
 hello/batch/orders protocol over stdin/stdout through the vendored kit
 SDK in `vendor/makefun-bot.ts`. No network, no dependencies, no clock,
-no randomness.
+no randomness. Caps (`max_open_positions`, `max_orders_per_batch`,
+per-order bps of real reserve) are read from the hello message at
+runtime, never assumed.
 
 ## Strategy in numbers
 
-- **Proven-demand entries only:** open a pyramid only at 15–62 SOL of
-  real reserve, with at least 12 distinct buyers, sell volume at most
-  12% of total volume, reserve within 94% of its peak, the create event
-  seen, and no creator dump.
-- **Pyramid sizing:** at most 3 concurrent pyramids, each targeted at
-  38% of equity and at most 22% of the coin's real reserve, built in
-  slices across batches under the per-reply buy cap; a fresh position
-  stays on 0.08 SOL probation until reserve depth confirms.
-- **Banked harvest + trail:** bank 60% of tokens at 1.35x cost, flatten
-  at 74 SOL reserve (before completion), on a shock sell of 7% of
-  reserve, on a 3.5% reserve drawdown from peak, after 900 slots
-  without a fresh peak, or on a 12% value stop.
-- **Breadth guardrail:** a probe tier round-trips 0.012 SOL on liquid
-  coins until 28 distinct coins have traded, covering the
-  >=20 coin / >=0.01 SOL round-trip rule.
-- **Drawdown control:** an equity governor halves new risk at 6%
-  drawdown and halts new pyramid opens at 12%; three simultaneous
-  12% stops on 38%-of-equity positions cost about 13.7% of equity,
-  well inside the 50% drawdown limit.
-- **Window discipline:** slot-count based; new pyramid opens stop after
-  85% of the 6h window and everything flattens after 96% so gains are
-  realised in cash.
+- **Deploy, dispersed:** target 92% of equity invested across as many
+  concurrent lanes as the caps allow (up to 28). Idle cash is treated
+  as the main failure mode, not drawdown.
+- **Proven real-buyer seeds:** a new lane opens only at 3–68 SOL real
+  reserve with at least 6 distinct buyers, 8+ trades, sell volume at
+  most 38% of total (42% over the last 48 trades), reserve within 14%
+  of its peak, creator selling under 15% of buy volume, and a tape
+  alive within 400 slots. Candidates rank by buyers, buy share,
+  reserve depth and trade count (total order, mint tie-break).
+- **Meaningful seed, progressive rungs:** seed is about 55% of a full
+  lane (floored at ~0.17 SOL, at most 16% of the coin's reserve),
+  never probation dust. Adds of 55%→110% of a lane follow strength
+  (value at least 1.08x cost, or reserve up 12% since the last buy),
+  at most 6 rungs, 25 slots apart, per-mint cap the larger of two
+  lanes or 22% of equity. Every buy respects 97% of the per-reply
+  reserve cap and free cash including tx fees.
+- **Banks and boundary harvest:** sell 35% at 1.6x cost, 40% of the
+  rest at 2.5x, 50% at 4x; 70% at 68 SOL reserve in profit; everything
+  at 76 SOL reserve, ahead of curve completion.
+- **Fast loser cuts:** full exit on a -28% value stop, an 18% reserve
+  drawdown from peak while under 1.1x, a shock sell of 8%+ of reserve,
+  creator dumping past 22% of buy volume, a 38% give-back from a 1.5x+
+  peak, or a 650-slot stall with a dead tape. Exits are sliced into
+  up to 4 orders of at most max(0.25 SOL, 15% of reserve) each so one
+  refusal cannot strand a position. Freed cash recycles into the next
+  lane after a 240-slot cooldown.
+- **Breadth by construction:** seeds are at least 0.01 SOL many times
+  over; if fewer than 24 coins have traded, thresholds loosen in steps
+  after 20% and 45% of the window (down to 3 buyers / 1.5 SOL), so
+  the >=20 coin round-trip rule is covered without a separate probe
+  tier burning fees.
+- **Drawdown governor that only brakes deep:** full size through 28%
+  equity drawdown, half size to 38%, no new risk past 38%, flatten
+  past 46% — inside the 50% limit while tolerating the 15–25%
+  drawdowns broad deployment normally carries.
+- **Window discipline:** slot-based over an estimated 54,000-slot
+  window; seeding stops at 90%, adds at 93%, everything flattens to
+  cash at 96.5% so gains are realised, not marked.
