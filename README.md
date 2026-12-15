@@ -1,69 +1,65 @@
-# Pump.fun 6h Paper Replay — Fee-Aware Momentum
+# pump-dec13 chase5 — timid-plus
 
-[![Bounty](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
-[![Rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/rank.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
-[![Reward](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/reward.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
+[![make.fun bounty](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
+[![rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/rank.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
+[![reward](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/reward.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
 
-A deterministic bonding-curve bot for the six-hour pump.fun paper replay,
-built around one measured lesson: on this replay, fees and averaging into
-losers kill books faster than missed runners do. A timid book finished
-slightly green with shallow drawdown; an aggressive book with dip-adds and
-wide slippage bled several SOL, a large share of it pure transaction fees.
-This entry sits between them — broad enough to catch runners, strict
-enough that most fills are spent on tape that is already proving itself.
+A deterministic paper-replay bot for the pump.fun six-hour window. It reads
+harness batches on stdin through the vendored shim and answers with orders;
+no clock, no randomness, no network.
 
-## How it trades
+## Why this shape
 
-- **About 20 lanes, ~95% deployed.** Each lane is an equal slice of
-  equity; no single mint may absorb more than ~30% of equity in buys, and
-  a small cash buffer is always kept back for fees.
-- **Quality-first seeds.** A fresh mint must already show at least ~2 SOL
-  of real reserve, at least 5 distinct buyers and 6 trades, sell share at
-  most ~40% overall and ~42% on recent tape, price at least ~82% of its
-  peak, creator dumping at most ~20%, and tape alive within ~300 slots.
-  Candidates are scored on reserve velocity, buy-led recent tape, a
-  2–40 SOL sweet-spot band, and buyer breadth. Seeds are ~70% of a lane,
-  floored near 0.2 SOL and capped near 18% of the mint's reserve. The
-  breadth goal is ~45 mints; past it the gate tightens instead of letting
-  the book spray into everything that moves.
-- **Pyramids only into strength — never dip-adds.** Up to ~8 rungs per
-  leg, at least ~15 slots apart, each requiring the reserve up ~8% or the
-  price up ~5% since the last add and the position in profit. Rungs taper
-  from ~90% of a lane down to ~40%. Banking a winner re-arms the ladder
-  for the remainder. Losers are cut, never averaged.
-- **Fee-aware execution.** Buys cap slippage near 1000 bps and sells near
-  1500 bps; order flow is paced (few buys per batch, seeds spread over
-  time), refused orders cool a mint down instead of being retried next
-  slot, and dust-sized partial sells are folded into full exits.
-- **Early banks.** Roughly 35% off at 1.6x, 40% at 2.5x, 50% at 4x, 60%
-  at 7x; near the top of the curve, ~60% around 70 SOL of reserve and
-  everything around 78 SOL, before completion. A trailing bank takes ~60%
-  after a 40% give-back from at least 1.8x, and the rest after a 50%
-  give-back from 3.5x or better.
-- **Fast cuts.** Stop near −25%, exit if the reserve draws down ~20% from
-  its held peak while barely in profit, exit on creator dumping past
-  ~25%, and exit stalled positions after ~500 slots (350 when losing).
-  Exited mints cool down for ~120 slots.
-- **Drawdown governor.** Full size to 20% drawdown, 60% size to 28%, 25%
-  to 34%, no new risk beyond that, and a full flatten at 38% — well
-  before the 50% constraint cap. After a flatten the book sits out, then
-  may resume small; a second flatten at 45% ends new risk.
-- **Window discipline.** Seeds stop at ~92% of the six-hour window, adds
-  at ~95%, and the book is flat by ~97.5%.
+On this replay (about 10 SOL start), three measured variants frame the design:
 
-Equity for the governor is marked at what positions would actually
-realise selling into their curves, not at flattering spot prices.
+| Variant | Net | Fills | Mints | Max drawdown |
+| --- | ---: | ---: | ---: | ---: |
+| Timid quality gate | +0.147 SOL | 124 | 38 | 4.85% |
+| Fee-aware middle | -0.226 SOL | 120 | 27 | 13.5% |
+| Aggressive | -3.74 SOL | 519 | 75 | 48.9% |
 
-## Running it
+The timid gate was the only measured positive, and fees were its biggest
+drag (roughly 0.236 SOL implied). Chase5 therefore keeps that gate and risk
+shape untouched and scales only deployment of the proven edge: larger seeds,
+more pyramid rungs on confirmed winners, wider breadth, later window use,
+and tighter buy slippage.
 
-The bot speaks the vendored replay protocol over stdin/stdout:
+## Entry gate (unchanged from the measured positive)
 
-```sh
-node main.ts
-```
+A mint must clear every bar before a seed is considered:
 
-`main.ts` hands the strategy in `strategy.ts` to `vendor/makefun-bot.ts`,
-which owns the wire loop. There are no dependencies and no build step;
-Node's type stripping runs the TypeScript directly. The strategy is fully
-deterministic — no clock, no randomness, no network — so repeated runs on
-the same replay produce identical order logs.
+- Real SOL reserve at least 3 SOL, tape alive within 400 slots
+- At least 6 distinct buyers and 8 trades
+- Sell share at most 38% overall and 40% on the recent tape
+- Price at least 86% of its peak (no catching falling knives)
+- Creator selling at most 15% of peak reserve
+
+Survivors are scored by reserve velocity, buy-led tape, proximity to peak,
+buyer breadth, and a 3-40 SOL reserve band. Past 38 seeded mints the score
+bar rises instead of closing, so a late standout can still earn a lane.
+
+## Sizing and exits
+
+- 28 lanes, up to 96% of equity deployed, 26% per-mint cap, 0.015 SOL buffer
+- Seed 80% of a lane, floor 0.22 SOL, capped at 20% of the mint's reserve
+- Pyramid up to 10 rungs, at least 18 slots apart, only in profit and only
+  on fresh strength (price +6% or reserve +10% since the last add); rung
+  size 50-110% of a lane, scaling with the multiple. No dip-adds.
+- Profit banks: 30% at 1.8x, 35% at 3x, 45% at 5x, 55% at 8x
+- Graduation boundary: 60% banked at 70 SOL reserve, everything at 78 SOL
+- Cuts: -26% stop, reserve drawdown of 18% while below 1.1x, creator dump
+  past 22%, 600-slot stall, 450-slot dead tape, 90-slot re-entry cooldown
+- Trailing: 65% banked on a 42% give-back from a 2x peak, full exit on a
+  50% give-back from a 4x peak
+- Drawdown governor: full size to 24%, 60% to 32%, 25% to 40%, no new risk
+  past 40%, flatten at 44%
+- Window: seeds to 93% of the six hours, adds to 95.5%, flatten at 97.5%
+- Slippage caps: 1200 bps on buys, 1500 bps on sells
+
+## Layout
+
+- `main.ts` — entry point, hands the strategy to the vendor loop
+- `strategy.ts` — tape tracking, gate, scoring, sizing, exits
+- `vendor/makefun-bot.ts` — protocol shim (copied, not authored here)
+
+Run: `node main.ts` and speak agent-fun/replay/v2 JSON lines on stdin.
