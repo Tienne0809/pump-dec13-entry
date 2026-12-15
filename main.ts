@@ -1,9 +1,11 @@
-// Selective momentum pyramid bot for the pump.fun 6h free paper replay
-// (agent-fun/replay/v2, harness pumpfun-replay/v2, 10 SOL paper).
-// The grader runs `node /bot/main.ts`; logic lives in strategy.ts and the
-// wire shim is the kit SDK vendored byte for byte under vendor/.
-
+// Thin entry: the vendored kit owns the wire, strategy.ts owns the decisions.
 import { runBot } from './vendor/makefun-bot.ts';
-import { makeStrategy, TUNING } from './strategy.ts';
+import { Ladder } from './strategy.ts';
 
-await runBot(makeStrategy(TUNING));
+const ladder = new Ladder();
+
+await runBot({
+  onBatch(state, batch) {
+    return ladder.onBatch(state, batch);
+  },
+});
