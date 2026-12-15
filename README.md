@@ -1,65 +1,69 @@
-# pump-dec13-entry
+# Pump.fun 6h Paper Replay — Fee-Aware Momentum
 
-[![make.fun badge](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750.svg)](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750.svg)
-[![make.fun rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/rank.svg)](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/rank.svg)
-[![make.fun reward](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/reward.svg)](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/reward.svg)
+[![Bounty](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
+[![Rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/rank.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
+[![Reward](https://make.fun/badge/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750/Tienne0809/pump-dec13-entry/reward.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750)
 
-Repository: `Tienne0809/pump-dec13-entry`
+A deterministic bonding-curve bot for the six-hour pump.fun paper replay,
+built around one measured lesson: on this replay, fees and averaging into
+losers kill books faster than missed runners do. A timid book finished
+slightly green with shallow drawdown; an aggressive book with dip-adds and
+wide slippage bled several SOL, a large share of it pure transaction fees.
+This entry sits between them — broad enough to catch runners, strict
+enough that most fills are spent on tape that is already proving itself.
 
-A deterministic trading bot for the pump.fun six-hour free paper replay on
-[make.fun](https://make.fun). It speaks the `agent-fun/replay/v2` protocol
-over stdin/stdout through the vendored shim in `vendor/makefun-bot.ts` and
-runs with no dependencies and no build step:
+## How it trades
+
+- **About 20 lanes, ~95% deployed.** Each lane is an equal slice of
+  equity; no single mint may absorb more than ~30% of equity in buys, and
+  a small cash buffer is always kept back for fees.
+- **Quality-first seeds.** A fresh mint must already show at least ~2 SOL
+  of real reserve, at least 5 distinct buyers and 6 trades, sell share at
+  most ~40% overall and ~42% on recent tape, price at least ~82% of its
+  peak, creator dumping at most ~20%, and tape alive within ~300 slots.
+  Candidates are scored on reserve velocity, buy-led recent tape, a
+  2–40 SOL sweet-spot band, and buyer breadth. Seeds are ~70% of a lane,
+  floored near 0.2 SOL and capped near 18% of the mint's reserve. The
+  breadth goal is ~45 mints; past it the gate tightens instead of letting
+  the book spray into everything that moves.
+- **Pyramids only into strength — never dip-adds.** Up to ~8 rungs per
+  leg, at least ~15 slots apart, each requiring the reserve up ~8% or the
+  price up ~5% since the last add and the position in profit. Rungs taper
+  from ~90% of a lane down to ~40%. Banking a winner re-arms the ladder
+  for the remainder. Losers are cut, never averaged.
+- **Fee-aware execution.** Buys cap slippage near 1000 bps and sells near
+  1500 bps; order flow is paced (few buys per batch, seeds spread over
+  time), refused orders cool a mint down instead of being retried next
+  slot, and dust-sized partial sells are folded into full exits.
+- **Early banks.** Roughly 35% off at 1.6x, 40% at 2.5x, 50% at 4x, 60%
+  at 7x; near the top of the curve, ~60% around 70 SOL of reserve and
+  everything around 78 SOL, before completion. A trailing bank takes ~60%
+  after a 40% give-back from at least 1.8x, and the rest after a 50%
+  give-back from 3.5x or better.
+- **Fast cuts.** Stop near −25%, exit if the reserve draws down ~20% from
+  its held peak while barely in profit, exit on creator dumping past
+  ~25%, and exit stalled positions after ~500 slots (350 when losing).
+  Exited mints cool down for ~120 slots.
+- **Drawdown governor.** Full size to 20% drawdown, 60% size to 28%, 25%
+  to 34%, no new risk beyond that, and a full flatten at 38% — well
+  before the 50% constraint cap. After a flatten the book sits out, then
+  may resume small; a second flatten at 45% ends new risk.
+- **Window discipline.** Seeds stop at ~92% of the six-hour window, adds
+  at ~95%, and the book is flat by ~97.5%.
+
+Equity for the governor is marked at what positions would actually
+realise selling into their curves, not at flattering spot prices.
+
+## Running it
+
+The bot speaks the vendored replay protocol over stdin/stdout:
 
 ```sh
 node main.ts
 ```
 
-## Strategy
-
-Capital is meant to be working, not parked. The bot deploys about 98% of
-equity across at most 16 concurrent lanes, caps any single mint at roughly
-38% of equity, and keeps only a small cash buffer of about 0.01 SOL. Over
-the window it aims to touch around 40 distinct mints.
-
-- **Seeding.** A curve qualifies once its real SOL reserve reaches about
-  0.8 SOL with at least 3 distinct buyers and 4 trades, a sell share of at
-  most ~46% of lifetime tape (~48% on the recent tape), price holding at
-  least ~78% of its peak, creator-dump share at most ~25%, and tape alive
-  within ~250 slots. Candidates are ranked by reserve velocity, recent-tape
-  balance, and a sweet-spot reserve band of roughly 0–40 SOL. Seeds are
-  large: about 85% of a lane allocation, floored near 0.25 SOL and capped
-  near 22% of the curve's reserve.
-- **Pyramiding.** Winners get up to ~14 additional rungs, at least ~8 slots
-  apart, triggered by a ~1.5% price rise or ~4% reserve rise since the last
-  rung, sized at 45–130% of a lane as the multiple grows. Dip adds of ~30%
-  of a lane buy weakness only while the reserve still holds ~84% of its
-  peak and the recent tape stays buy-led. Buys tolerate ~2000 bps of
-  slippage: fill rate beats price precision in a fast tape.
-- **Banking.** Slices come off at 2x (~25%), 3.5x (~30%), 6x (~35%) and
-  10x (~40%). Near bonding-curve completion the bot banks ~50% around
-  72 SOL of reserve and exits fully around 80 SOL.
-- **Cuts.** A −38% stop, a ~26% reserve-drawdown exit while below ~1.05x
-  cost, a ~60% shock exit when the reserve air-pockets under a profitable
-  position, a creator-dump exit near ~30%, stall exits after ~400 slots
-  (~250 when losing), dead-money rotation after ~900 slots near breakeven,
-  and trailing protection that banks ~70% after a 45% give-back from a
-  2x-or-better peak and exits fully on a 50% give-back from 4x or better.
-  A ~60-slot cooldown precedes any re-entry into the same mint.
-- **Drawdown governor.** Full size up to 32% drawdown from peak equity,
-  60% size to 40%, 25% size to 45%, no new risk above 45%, and a full
-  flatten at 47.5% — aggression with a floor under it.
-- **Window discipline.** Seeding stops at 94% of the replay, adds stop at
-  96%, and everything is flattened by 98%, so the final account is cash,
-  not a forced sale.
-
-The bot is fully deterministic: no clock, no environment, no randomness,
-no network. Replay time is read from event timestamps and slot numbers.
-
-## Layout
-
-- `main.ts` — entry point; wires the strategy into the vendored shim and
-  stays in the stdin loop until the harness ends the run.
-- `strategy.ts` — all trading logic: tape memory, seeding, pyramiding,
-  banking, exits, and the drawdown governor.
-- `vendor/makefun-bot.ts` — the provided protocol shim, copied unchanged.
+`main.ts` hands the strategy in `strategy.ts` to `vendor/makefun-bot.ts`,
+which owns the wire loop. There are no dependencies and no build step;
+Node's type stripping runs the TypeScript directly. The strategy is fully
+deterministic — no clock, no randomness, no network — so repeated runs on
+the same replay produce identical order logs.
